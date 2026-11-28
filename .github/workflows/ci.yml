@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  server-unit:
+    name: Server unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  client-unit:
+    name: Client component tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  server-integration:
+    name: Server integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Create .env.test
+        run: |
+          cat > .env.test <<'EOF'
+          PORT=3001
+          NODE_ENV=test
+          DATABASE_URL=postgres://postgres:postgres@localhost:5432/benchtime_test
+          ACCESS_TOKEN_SECRET=ci-access-secret
+          REFRESH_TOKEN_SECRET=ci-refresh-secret
+          CLIENT_ORIGIN=http://localhost:5174
+          EOF
+      - run: npm run test:integration
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm ci
+        working-directory: client
+      - name: Create .env.test
+        working-directory: server
+        run: |
+          cat > .env.test <<'EOF'
+          PORT=3001
+          NODE_ENV=test
+          DATABASE_URL=postgres://postgres:postgres@localhost:5432/benchtime_test
+          ACCESS_TOKEN_SECRET=ci-access-secret
+          REFRESH_TOKEN_SECRET=ci-refresh-secret
+          CLIENT_ORIGIN=http://localhost:5174
+          EOF
+      - run: npx playwright install --with-deps
+        working-directory: client
+      - run: npm run test:viewport
+        working-directory: client
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: client/test-results/
