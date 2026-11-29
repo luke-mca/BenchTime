@@ -10,9 +10,8 @@ services:
     runtime: image
     plan: free
     image:
-      url: ghcr.io/luke-mca/benchtime-server:<sha-of-a-green-main-commit>
-      # Replace the tag with the full SHA of a main commit whose CI run passed.
-      # After the first deploy, cd-staging.yml / cd-production.yml choose the tag;
+      url: ghcr.io/luke-mca/benchtime-server:61139046047a8b7730906460c6d8684c2031bd07
+      # The first image CI published (the merge of PR #34). After the first deploy, cd-staging.yml / cd-production.yml choose the tag;
       # the rest of this URL must keep matching what they deploy.
       creds:
         fromRegistryCreds:
@@ -43,7 +42,7 @@ services:
     runtime: image
     plan: free
     image:
-      url: ghcr.io/luke-mca/benchtime-server:<sha-of-a-green-main-commit>
+      url: ghcr.io/luke-mca/benchtime-server:61139046047a8b7730906460c6d8684c2031bd07
       creds:
         fromRegistryCreds:
           name: ghcr-read-packages
