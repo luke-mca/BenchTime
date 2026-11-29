@@ -1,0 +1,73 @@
+# render.yaml
+#
+# Infrastructure as Code: declares BenchTime's free-tier server infrastructure
+# once, reproducibly, instead of clicking it together in Render's dashboard.
+# The client is a separate Render static site (set up by hand, see README).
+
+services:
+  - type: web
+    name: benchtime-staging
+    runtime: image
+    plan: free
+    image:
+      url: ghcr.io/luke-mca/benchtime-server:<sha-of-a-green-main-commit>
+      # Replace the tag with the full SHA of a main commit whose CI run passed.
+      # After the first deploy, cd-staging.yml / cd-production.yml choose the tag;
+      # the rest of this URL must keep matching what they deploy.
+      creds:
+        fromRegistryCreds:
+          name: ghcr-read-packages
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: benchtime-db
+          property: connectionString
+      - key: NODE_ENV
+        value: staging
+      - key: ACCESS_TOKEN_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+        # Render asks for this when the Blueprint is created. The server requires
+        # it at startup; enter the static site's URL (e.g. https://benchtime-client.onrender.com).
+      - key: API_RATE_LIMIT
+        value: "100000"
+        # Staging only: raised so the k6 load and stress tests aren't rate limited.
+        # Production keeps the default of 300 requests per 15 minutes per IP.
+
+  - type: web
+    name: benchtime-production
+    runtime: image
+    plan: free
+    image:
+      url: ghcr.io/luke-mca/benchtime-server:<sha-of-a-green-main-commit>
+      creds:
+        fromRegistryCreds:
+          name: ghcr-read-packages
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: benchtime-db
+          property: connectionString
+      - key: NODE_ENV
+        value: production
+      - key: ACCESS_TOKEN_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+
+databases:
+  - name: benchtime-db
+    plan: free
+    # Render's free plan allows one free Postgres per workspace, so staging and
+    # production SHARE this database (and its data). Every migration must stay
+    # backward compatible, because a staging deploy migrates the database that
+    # production is still using.
+    #
+    # Free databases expire 30 days after creation and must be recreated or upgraded.

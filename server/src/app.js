@@ -19,7 +19,7 @@ const defaultRateLimits =
         auth: { windowMs: FIFTEEN_MINUTES, limit: 10_000 },
       }
     : {
-        api: { windowMs: FIFTEEN_MINUTES, limit: 300 },
+        api: { windowMs: FIFTEEN_MINUTES, limit: config.apiRateLimit ?? 300 },
         auth: { windowMs: FIFTEEN_MINUTES, limit: 10 },
       };
 
@@ -38,6 +38,10 @@ function createLimiter({ windowMs, limit }) {
 //Builds the Express app. Keeping it separate from server.js for testing.
 export function createApp({ rateLimits = defaultRateLimits } = {}) {
   const app = express();
+
+  //Render puts one proxy in front of the app. Trusting it makes req.ip the real client IP
+  //(from X-Forwarded-For) so each user gets their own rate limit bucket instead of sharing one.
+  app.set('trust proxy', 1);
 
   app.use(express.json());
   app.use(cookieParser());

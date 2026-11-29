@@ -1,0 +1,46 @@
+# docker-compose.yml
+#
+# Runs the API server and a PostgreSQL database with one command:
+#   docker compose up --build
+# Secrets come from a root .env file (see .env.example), never from this file.
+
+services:
+  db:
+    image: postgres:18-alpine
+    # Same major version CI tests against.
+    environment:
+      POSTGRES_USER: benchtime
+      POSTGRES_PASSWORD: benchtime
+      POSTGRES_DB: benchtime_dev
+    ports:
+      - "5433:5432"
+      # Host port 5433 avoids clashing with a local PostgreSQL on 5432. The server
+      # doesn't use this mapping; it reaches db:5432 over Compose's network.
+    volumes:
+      - benchtime_db_data:/var/lib/postgresql
+      # Postgres 18 images keep data under /var/lib/postgresql/18/..., so the
+      # volume mounts the parent directory (not .../data as in older versions).
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U benchtime -d benchtime_dev"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  server:
+    build: ./server
+    environment:
+      DATABASE_URL: postgres://benchtime:benchtime@db:5432/benchtime_dev
+      # "db" is the service name above; Compose resolves it on its network.
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?set ACCESS_TOKEN_SECRET in .env}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?set REFRESH_TOKEN_SECRET in .env}
+      CLIENT_ORIGIN: http://localhost:5173
+      API_RATE_LIMIT: "100000"
+      # Raised so the k6 load test can run against this local stack.
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  benchtime_db_data:

@@ -1,0 +1,28 @@
+# .github/workflows/uptime-check.yml
+#
+# Continuous monitoring: triggered by TIME, not by a code change. It watches the
+# already-deployed staging service. A failed run is the alert: GitHub notifies
+# whoever last changed the cron schedule.
+#
+# Requires the STAGING_URL repository variable.
+
+name: Staging Uptime Check
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # every hour, on the hour
+  workflow_dispatch:       # also runnable by hand, to test it
+
+permissions: {}            # needs no access to the repository at all
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping staging health endpoint
+        run: curl -fsS --max-time 120 --retry 2 --retry-delay 10 "$STAGING_URL/api/health"
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        # --max-time 120 allows for Render's roughly one-minute wake-up from sleep.
+        # Hourly (not every 15 minutes) so staging can sleep between checks and
+        # doesn't burn the workspace's 750 free instance hours per month.

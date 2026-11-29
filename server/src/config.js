@@ -28,5 +28,9 @@ export const config = Object.freeze({
   accessTokenSecret: get_env_val('ACCESS_TOKEN_SECRET'),
   refreshTokenSecret: get_env_val('REFRESH_TOKEN_SECRET'),
 
-  clientOrigin: get_env_val('CLIENT_ORIGIN') 
+  clientOrigin: get_env_val('CLIENT_ORIGIN'),
+
+  //Optional override for the general API rate limit (requests per 15 minutes per IP).
+  //Only staging sets this, so load tests aren't rate limited. Production keeps the default.
+  apiRateLimit: process.env.API_RATE_LIMIT ? Number(process.env.API_RATE_LIMIT) : undefined,
 });
