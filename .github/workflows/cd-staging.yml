@@ -1,0 +1,85 @@
+# .github/workflows/cd-staging.yml
+#
+# Continuous Delivery to staging. Nothing is rebuilt or re-tested here: it picks
+# up where ci.yml left off and deploys the exact image CI already pushed to GHCR.
+
+name: Deploy to Staging
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  # Runs only after the CI workflow completes on main; the job below only
+  # proceeds if CI succeeded.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+  # Two merges in quick succession queue their deploys instead of racing.
+
+jobs:
+  deploy-staging:
+    # Only a successful CI run for a PUSH to main has published an image
+    # (prepare-deployment-artifact runs only on push).
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+      # GitHub Environments scope secrets: this job sees only staging's
+      # RENDER_DEPLOY_HOOK, never production's.
+    env:
+      APP_URL: ${{ vars.STAGING_URL }}
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check out the load-test scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Deploy the exact CI-tested image to Render
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/benchtime-server:${SHA}"
+          echo "Deploying $IMAGE"
+          curl -fsS -X POST "${DEPLOY_HOOK}&imgURL=${IMAGE}"
+        # An image-backed deploy hook told exactly which tag to pull, so Render
+        # never rebuilds from source. Render rejects the request unless everything
+        # in imgURL except the tag matches the service's image URL in render.yaml.
+
+      - name: Wait for staging to respond
+        run: |
+          for attempt in $(seq 1 40); do
+            if curl -fsS --max-time 30 "$APP_URL/api/health"; then
+              echo; echo "Staging answered on attempt $attempt"; exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Staging did not answer within 10 minutes"; exit 1
+        # Render deploys asynchronously and a sleeping free instance takes about a
+        # minute to wake. Limitation: Render keeps the previous version serving
+        # until the new one passes its health check, so this can still be
+        # answered by the OLD version while the new one is starting.
+
+      - name: Run smoke tests against staging
+        run: |
+          curl -fsS --max-time 30 "$APP_URL/api/health"; echo
+          curl -fsS --max-time 30 "$APP_URL/api/health/db"; echo
+          echo "Smoke tests passed"
+        # A quick check, not a re-run of CI's suites. /api/health never touches
+        # the database, so /api/health/db confirms the database is reachable.
+
+      - name: Load test (informational)
+        continue-on-error: true
+        run: docker run --rm -i -e BASE_URL="$APP_URL" grafana/k6:latest run - < load-tests/api.k6.js
+        # Records results in the log but never blocks or fails the deployment
+        # until there's enough history to choose a fair threshold.
+
+      - name: Notify team of deployment result
+        if: always()
+        run: |
+          echo "Staging deployment of ${SHA}: ${{ job.status }}"
