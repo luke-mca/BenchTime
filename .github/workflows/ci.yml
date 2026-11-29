@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+  # Every job may only read the code unless it asks for more itself
+  # (see prepare-deployment-artifact at the bottom).
+
 jobs:
   lint:
     name: Lint
@@ -147,3 +152,30 @@ jobs:
         with:
           name: playwright-traces
           path: client/test-results/
+
+  prepare-deployment-artifact:
+    name: Publish server image
+    runs-on: ubuntu-latest
+    needs: [lint, server-unit, client-unit, server-integration, browser]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Builds, tags and publishes the server image only after every test passes on
+    # main. It does NOT deploy: cd-staging.yml picks up this exact image afterwards.
+    permissions:
+      contents: read   # checkout still needs to read the code
+      packages: write  # push to GitHub Container Registry (GHCR)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, tag and push the image to GHCR
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/benchtime-server:${GITHUB_SHA}"
+          docker build -t "$IMAGE" ./server
+          docker push "$IMAGE"
+        # ${VAR,,} lowercases the owner name, because image names must be lowercase.
+        # Tagged with the commit SHA (never :latest) so each deploy names one exact,
+        # tested image that is never rebuilt downstream.
