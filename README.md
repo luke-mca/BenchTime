@@ -9,6 +9,18 @@ and managers get utilization statistics for maintenance and purchasing decisions
 **CS415/515 — Fall 2026**
 Luke McArthur (lgmcarthur@crimson.ua.edu) · Jesse Seidel (jpseidel@crimson.ua.edu)
 
+## Live Application
+
+- **Public URL:** https://benchtime-xwn6.onrender.com/
+- **Source version:** [`v1.0.0`](https://github.com/luke-mca/BenchTime/releases/tag/v1.0.0)
+
+### Demonstration Accounts
+
+| Role | Username | Password |
+|---|---|---|
+| Lab Manager | `JesseManager` | `12345678` |
+| Member | `JesseMember` | `12345678` |
+
 ## Status
 
 Milestone 1 has been finished. Tasks considered vital to the MVP have been completed. See BACKLOG.md for details. 
@@ -76,6 +88,19 @@ cd server && npm run dev
 cd client && npm run dev 
 ```
 - Open http://localhost:5173 in your browser or whatever URL you specified in the .env file. 
+
+### Run the server with Docker Compose
+Instead of installing PostgreSQL and running the server by hand, Docker Compose can start the server and a PostgreSQL database together. Migrations run automatically when the server starts.
+```bash
+#Copy the example and replace both values
+cp .env.example .env
+docker compose up --build -d
+#Check that the server and database are running
+curl http://localhost:3000/api/health/db
+```
+
+- Then start the client as shown above (`cd client && npm run dev`) and open http://localhost:5173.
+- To stop the containers, run `docker compose down`. The database data is kept for the next run. `docker compose down -v` deletes it.
 
 ### Authentication/Accounts
 - No accounts are included in the database. 
@@ -204,6 +229,12 @@ non-functional requirement tables), and the success criteria.
 **Luke McArthur** — Edit reservation and cancel reservation for managers. Unit test cases for code created by Jesse. Component testing/test cases for components created by Jesse. Integration tests and browser flow test. In the milestone 2 document: Peer Code Review, Integration Tests, Threat Model, OWASP Top 10, Branch/Commit Conventions.
 
 **Jesse Seidel** — Manager utilization statistics. Unit test cases for code created by Luke. Viewport testing/test cases. Component testing/test cases for components created by Luke. In the milestone 2 document: Changes made since Milestone 1, SQA plan, Cross-viewport/cross-platform testing evidence, implemented security control + before and after evidence, and the CHANGELOG.
+
+## Contribution statements — Milestone 3
+
+**Luke McArthur** — Containerized server with Docker Compose, server image publishing, continuous delivery to Render, hourly staging uptime check, branch protection on main, live staging and production deployment of the server and client on Render, and the AI-assisted workflow disclosure.
+
+**Jesse Seidel** — CI pipeline, live demo, metrics report with coverage trends, code quality, and deployment frequency, risk register, and the maintenance support plan.
 
 ## Documents
 
