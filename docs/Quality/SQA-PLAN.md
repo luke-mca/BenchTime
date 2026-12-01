@@ -26,7 +26,7 @@
 
 ## Metrics Tracked
 
-- Defects per merge(right now 1 out of 14 approved pull requests).
+- Defects per merge(right now 1 out of 16 approved pull requests).
 - Code coverage. See the repo README for details on generating coverage metrics. 
 
 ## Ownership
